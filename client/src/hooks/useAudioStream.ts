@@ -108,22 +108,41 @@ export const useAudioStream = () => {
             const source = ctx.createMediaStreamSource(stream);
             const worklet = new AudioWorkletNode(ctx, 'pcm-processor');
 
+            let audioBuffer: Float32Array[] = [];
+            let currentBufferSize = 0;
+            const BATCH_SIZE = 800; // ~50ms at 16kHz
+
             worklet.port.onmessage = (event) => {
                 // event.data is Float32Array
                 const inputData = event.data;
-                const pcm16 = floatTo16BitPCM(inputData);
-                const base64 = arrayBufferToBase64(pcm16.buffer);
+                audioBuffer.push(new Float32Array(inputData));
+                currentBufferSize += inputData.length;
 
-                // Send to Server
-                if (wsRef.current?.readyState === WebSocket.OPEN) {
-                    wsRef.current.send(JSON.stringify({
-                        realtimeInput: {
-                            mediaChunks: [{
-                                mimeType: "audio/pcm",
-                                data: base64
-                            }]
-                        }
-                    }));
+                if (currentBufferSize >= BATCH_SIZE) {
+                    const combinedBuffer = new Float32Array(currentBufferSize);
+                    let offset = 0;
+                    for (const chunk of audioBuffer) {
+                        combinedBuffer.set(chunk, offset);
+                        offset += chunk.length;
+                    }
+
+                    const pcm16 = floatTo16BitPCM(combinedBuffer);
+                    const base64 = arrayBufferToBase64(pcm16.buffer);
+
+                    // Send to Server
+                    if (wsRef.current?.readyState === WebSocket.OPEN) {
+                        wsRef.current.send(JSON.stringify({
+                            realtimeInput: {
+                                mediaChunks: [{
+                                    mimeType: "audio/pcm",
+                                    data: base64
+                                }]
+                            }
+                        }));
+                    }
+
+                    audioBuffer = [];
+                    currentBufferSize = 0;
                 }
             };
 

@@ -58,7 +58,7 @@ wss.on('connection', async (ws) => {
             return;
         }
 
-        const host = `us-central1-aiplatform.googleapis.com`;
+        const host = `${LOCATION}-aiplatform.googleapis.com`;
         const path = `/ws/google.cloud.aiplatform.v1.LlmBidiService/BidiGenerateContent`;
         const url = `wss://${host}${path}`;
         console.log(`Connecting to Vertex AI at: ${url}`);
@@ -79,18 +79,13 @@ wss.on('connection', async (ws) => {
             const setupMessage = {
                 setup: {
                     model: modelResourceName,
-                    tools: [
-                        {
-                            googleSearch: {} 
-                        }
-                    ],
                     generationConfig: {
                         responseModalities: ["AUDIO"]
                     },
                     systemInstruction: {
                         parts: [
                             {
-                                text: "You are a helpful translator. Your task is to translate whatever I say into Chinese if I speak English, and into English if I speak Chinese. Do not respond to the content, just translate it. If the input is not clear, ask for clarification in the same language."
+                                text: "Translate English to Chinese and Chinese to English. Translate immediately. Be terse. Do not add conversational filler. Do not respond to the content, just translation it."
                             }
                         ]
                     }
