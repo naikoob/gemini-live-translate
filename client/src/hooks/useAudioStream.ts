@@ -20,6 +20,12 @@ export const useAudioStream = () => {
     // Playback
     const nextPlayTimeRef = useRef<number>(0);
 
+    // Latency Tracking
+    const lastSpeechTimestampRef = useRef<number>(0);
+    const isWaitingForResponseRef = useRef<boolean>(false);
+    const hasRecordedTTFTRef = useRef<boolean>(false);
+    const hasRecordedTTFARef = useRef<boolean>(false);
+
     // WebSocket
     const wsRef = useRef<WebSocket | null>(null);
 
@@ -73,6 +79,13 @@ export const useAudioStream = () => {
                 if (data.serverContent?.outputTranscription) {
                     const { text, finished } = data.serverContent.outputTranscription;
                     if (text) {
+                        // Record TTFT (Time to First Text)
+                        if (isWaitingForResponseRef.current && !hasRecordedTTFTRef.current) {
+                            const ttft = Date.now() - lastSpeechTimestampRef.current;
+                            console.log(`[Latency] TTFT (Text): ${ttft}ms`);
+                            hasRecordedTTFTRef.current = true;
+                        }
+
                         setTranscript(prev => {
                             const newTranscript = [...prev];
                             const lastItem = newTranscript[newTranscript.length - 1];
@@ -96,6 +109,13 @@ export const useAudioStream = () => {
                 if (data.serverContent?.modelTurn?.parts) {
                     for (const part of data.serverContent.modelTurn.parts) {
                         if (part.inlineData && part.inlineData.mimeType.startsWith('audio/pcm')) {
+                            // Record TTFA (Time to First Audio)
+                            if (isWaitingForResponseRef.current && !hasRecordedTTFARef.current) {
+                                const ttfa = Date.now() - lastSpeechTimestampRef.current;
+                                console.log(`[Latency] TTFA (Audio): ${ttfa}ms`);
+                                hasRecordedTTFARef.current = true;
+                            }
+
                             const audioData = base64ToArrayBuffer(part.inlineData.data);
                             playAudioChunk(audioData);
                         }
@@ -103,26 +123,32 @@ export const useAudioStream = () => {
                 }
 
                 // 4. Handle Turn Completion or Interruption
-                if (data.serverContent?.interrupted) {
-                    setTranscript(prev => {
-                        const newTranscript = [...prev];
-                        const lastItem = newTranscript[newTranscript.length - 1];
-                        if (lastItem && lastItem.role === 'model') {
-                            lastItem.isStreaming = false;
-                        }
-                        return newTranscript;
-                    });
-                }
+                if (data.serverContent?.interrupted || data.serverContent?.turnComplete) {
+                    isWaitingForResponseRef.current = false;
+                    hasRecordedTTFTRef.current = false;
+                    hasRecordedTTFARef.current = false;
 
-                if (data.serverContent?.turnComplete) {
-                    setTranscript(prev => {
-                        const newTranscript = [...prev];
-                        const lastItem = newTranscript[newTranscript.length - 1];
-                        if (lastItem && lastItem.role === 'model') {
-                            lastItem.isStreaming = false;
-                        }
-                        return newTranscript;
-                    });
+                    if (data.serverContent?.interrupted) {
+                        setTranscript(prev => {
+                            const newTranscript = [...prev];
+                            const lastItem = newTranscript[newTranscript.length - 1];
+                            if (lastItem && lastItem.role === 'model') {
+                                lastItem.isStreaming = false;
+                            }
+                            return newTranscript;
+                        });
+                    }
+
+                    if (data.serverContent?.turnComplete) {
+                        setTranscript(prev => {
+                            const newTranscript = [...prev];
+                            const lastItem = newTranscript[newTranscript.length - 1];
+                            if (lastItem && lastItem.role === 'model') {
+                                lastItem.isStreaming = false;
+                            }
+                            return newTranscript;
+                        });
+                    }
                 }
             } catch (error) {
                 console.error('Error processing message:', error);
@@ -198,8 +224,22 @@ export const useAudioStream = () => {
             const BATCH_SIZE = 800; // ~50ms at 16kHz
 
             worklet.port.onmessage = (event) => {
-                // event.data is Float32Array
-                const inputData = event.data;
+                if (event.data.type === 'speech_start') {
+                    isWaitingForResponseRef.current = false;
+                    hasRecordedTTFTRef.current = false;
+                    hasRecordedTTFARef.current = false;
+                    return;
+                }
+
+                if (event.data.type === 'speech_stop') {
+                    lastSpeechTimestampRef.current = event.data.timestamp;
+                    isWaitingForResponseRef.current = true;
+                    return;
+                }
+
+                if (event.data.type !== 'audio_data') return;
+
+                const inputData = event.data.data;
                 audioBuffer.push(new Float32Array(inputData));
                 currentBufferSize += inputData.length;
 
