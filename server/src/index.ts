@@ -2,47 +2,43 @@ import express from 'express';
 import { WebSocketServer, WebSocket } from 'ws';
 import dotenv from 'dotenv';
 import cors from 'cors';
+import path from 'path';
 import { GoogleAuth } from 'google-auth-library';
 
 dotenv.config();
 
 const app = express();
-const port = 3000;
+const port = process.env.PORT || 3000;
 
 // Configuration
 const PROJECT_ID = process.env.GCLOUD_PROJECT;
 const LOCATION = process.env.GCLOUD_LOCATION || 'us-central1';
 const MODEL = "gemini-live-2.5-flash-native-audio";
-const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'http://localhost:5173';
 
-app.use(cors({
-    origin: ALLOWED_ORIGIN
-}));
+app.use(cors());
+
+// Serve static files from the React app
+const clientDistPath = path.join(__dirname, '../../client/dist');
+app.use(express.static(clientDistPath));
 
 if (!PROJECT_ID) {
-    console.error("GCLOUD_PROJECT is not set in .env");
-    process.exit(1);
+    console.error("GCLOUD_PROJECT is not set in environment");
 }
 
 const server = app.listen(port, () => {
-    console.log(`Server running on http://localhost:${port}`);
+    console.log(`Server running on port ${port}`);
 });
 
 const wss = new WebSocketServer({ 
-    server,
-    verifyClient: (info, cb) => {
-        const origin = info.origin;
-        if (origin !== ALLOWED_ORIGIN) {
-            console.log(`Refused connection from unauthorized origin: ${origin}`);
-            cb(false, 403, 'Unauthorized');
-        } else {
-            cb(true);
-        }
-    }
+    server
 });
 
-wss.on('connection', async (ws) => {
+wss.on('connection', async (ws, req) => {
     console.log('Client connected');
+
+    // Optional: Add origin verification if needed for production
+    const origin = req.headers.origin;
+    console.log(`Connection origin: ${origin}`);
 
     try {
         const auth = new GoogleAuth({
@@ -82,10 +78,14 @@ wss.on('connection', async (ws) => {
                     generationConfig: {
                         responseModalities: ["AUDIO"]
                     },
+                    outputAudioTranscription: {},
+                    realtimeInputConfig: {
+                        activityHandling: "NO_INTERRUPTION"
+                    },
                     systemInstruction: {
                         parts: [
                             {
-                                text: "Translate English to Chinese and Chinese to English. Translate immediately. Be terse. Do not add conversational filler. Do not respond to the content, just translation it."
+                                text: "Translate English to Chinese and Chinese to English. Translate immediately. Be terse. Do not add conversational filler. Provide only audio translation. Do not respond to the content, just translate it."
                             }
                         ]
                     }

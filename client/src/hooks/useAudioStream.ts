@@ -1,9 +1,16 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { downsampleBuffer, floatTo16BitPCM, arrayBufferToBase64, base64ToArrayBuffer } from '../lib/audioUtils';
+import { floatTo16BitPCM, arrayBufferToBase64, base64ToArrayBuffer } from '../lib/audioUtils';
+
+export interface TranscriptItem {
+    role: 'user' | 'model';
+    text: string;
+    isStreaming?: boolean;
+}
 
 export const useAudioStream = () => {
     const [isPlaying, setIsPlaying] = useState(false);
     const [isConnected, setIsConnected] = useState(false);
+    const [transcript, setTranscript] = useState<TranscriptItem[]>([]);
     
     // Audio Contexts
     const audioContextRef = useRef<AudioContext | null>(null);
@@ -19,7 +26,13 @@ export const useAudioStream = () => {
     const connect = useCallback(() => {
         if (wsRef.current?.readyState === WebSocket.OPEN) return;
         
-        const ws = new WebSocket('ws://localhost:3000');
+        // Dynamic WebSocket URL
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const host = window.location.hostname === 'localhost' ? 'localhost:3000' : window.location.host;
+        const wsUrl = `${protocol}//${host}`;
+        
+        console.log(`Connecting to WebSocket at: ${wsUrl}`);
+        const ws = new WebSocket(wsUrl);
         wsRef.current = ws;
 
         ws.onopen = () => {
@@ -31,7 +44,55 @@ export const useAudioStream = () => {
             try {
                 const data = JSON.parse(event.data);
                 
-                // Check if we have audio data from Gemini
+                // 1. Handle User Speech Transcription
+                if (data.serverContent?.inputTranscription) {
+                    const { text, finished } = data.serverContent.inputTranscription;
+                    if (text) {
+                        setTranscript(prev => {
+                            const newTranscript = [...prev];
+                            const lastItem = newTranscript[newTranscript.length - 1];
+                            
+                            if (lastItem && lastItem.role === 'user' && lastItem.isStreaming) {
+                                // If the new text doesn't start with the old text, it might be a delta
+                                // Otherwise, it's a cumulative update and we replace it.
+                                if (text.length > lastItem.text.length && text.startsWith(lastItem.text)) {
+                                    lastItem.text = text;
+                                } else if (!lastItem.text.endsWith(text)) {
+                                    lastItem.text += (lastItem.text ? " " : "") + text;
+                                }
+                                lastItem.isStreaming = !finished;
+                            } else {
+                                newTranscript.push({ role: 'user', text, isStreaming: !finished });
+                            }
+                            return newTranscript;
+                        });
+                    }
+                }
+
+                // 2. Handle Gemini Response Transcription (Streaming)
+                if (data.serverContent?.outputTranscription) {
+                    const { text, finished } = data.serverContent.outputTranscription;
+                    if (text) {
+                        setTranscript(prev => {
+                            const newTranscript = [...prev];
+                            const lastItem = newTranscript[newTranscript.length - 1];
+                            
+                            if (lastItem && lastItem.role === 'model' && lastItem.isStreaming) {
+                                if (text.length > lastItem.text.length && text.startsWith(lastItem.text)) {
+                                    lastItem.text = text;
+                                } else if (!lastItem.text.endsWith(text)) {
+                                    lastItem.text += (lastItem.text ? " " : "") + text;
+                                }
+                                lastItem.isStreaming = !finished;
+                            } else {
+                                newTranscript.push({ role: 'model', text, isStreaming: !finished });
+                            }
+                            return newTranscript;
+                        });
+                    }
+                }
+
+                // 3. Handle Audio and Final Text
                 if (data.serverContent?.modelTurn?.parts) {
                     for (const part of data.serverContent.modelTurn.parts) {
                         if (part.inlineData && part.inlineData.mimeType.startsWith('audio/pcm')) {
@@ -39,6 +100,29 @@ export const useAudioStream = () => {
                             playAudioChunk(audioData);
                         }
                     }
+                }
+
+                // 4. Handle Turn Completion or Interruption
+                if (data.serverContent?.interrupted) {
+                    setTranscript(prev => {
+                        const newTranscript = [...prev];
+                        const lastItem = newTranscript[newTranscript.length - 1];
+                        if (lastItem && lastItem.role === 'model') {
+                            lastItem.isStreaming = false;
+                        }
+                        return newTranscript;
+                    });
+                }
+
+                if (data.serverContent?.turnComplete) {
+                    setTranscript(prev => {
+                        const newTranscript = [...prev];
+                        const lastItem = newTranscript[newTranscript.length - 1];
+                        if (lastItem && lastItem.role === 'model') {
+                            lastItem.isStreaming = false;
+                        }
+                        return newTranscript;
+                    });
                 }
             } catch (error) {
                 console.error('Error processing message:', error);
@@ -48,6 +132,7 @@ export const useAudioStream = () => {
         ws.onclose = () => {
             console.log('Disconnected from server');
             setIsConnected(false);
+            setTranscript([]);
             stopAudio();
         };
     }, []);
@@ -178,5 +263,5 @@ export const useAudioStream = () => {
         };
     }, [disconnect]);
 
-    return { isConnected, isPlaying, connect, disconnect, startAudio, stopAudio };
+    return { isConnected, isPlaying, transcript, connect, disconnect, startAudio, stopAudio };
 };

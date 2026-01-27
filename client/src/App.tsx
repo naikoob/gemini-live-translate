@@ -1,10 +1,19 @@
-import { useState, useEffect } from 'react'
-import { Mic, MicOff, Radio, StopCircle } from 'lucide-react'
+import { useRef, useEffect } from 'react'
+import { Mic, MicOff } from 'lucide-react'
 import { useAudioStream } from './hooks/useAudioStream'
 import './App.css'
 
 function App() {
-  const { isConnected, isPlaying, connect, disconnect, startAudio, stopAudio } = useAudioStream();
+  const { isConnected, isPlaying, transcript, connect, disconnect, startAudio, stopAudio } = useAudioStream();
+  const transcriptEndRef = useRef<HTMLDivElement>(null);
+
+  const scrollToBottom = () => {
+    transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [transcript]);
 
   const handleToggleConnection = () => {
     if (isConnected) {
@@ -51,6 +60,16 @@ function App() {
           >
             {isPlaying ? <MicOff size={32} /> : <Mic size={32} />}
           </button>
+        </div>
+
+        <div className="transcript-container">
+          {transcript.map((item, index) => (
+            <div key={index} className={`caption-block ${item.role}`}>
+              <span className="caption-label">{item.role === 'user' ? 'You' : 'Gemini'}:</span>
+              <p className="caption-text">{item.text}</p>
+            </div>
+          ))}
+          <div ref={transcriptEndRef} />
         </div>
         
         {isPlaying && (
