@@ -63,12 +63,19 @@ function App() {
         </div>
 
         <div className="transcript-container">
-          {transcript.map((item, index) => (
-            <div key={index} className={`caption-block ${item.role}`}>
-              <span className="caption-label">{item.role === 'user' ? 'You' : 'Gemini'}:</span>
-              <p className="caption-text">{item.text}</p>
-            </div>
-          ))}
+          {transcript.map((item, index) => {
+            // Create a unique key using role, index and a slice of text
+            const key = `${item.role}-${index}-${item.text.substring(0, 10)}`;
+            return (
+              <div key={key} className={`caption-block ${item.role}`}>
+                <span className="caption-label">{item.role === 'user' ? 'You' : 'Gemini'}:</span>
+                <p className="caption-text">
+                  {item.text}
+                  {item.isStreaming && <span className="streaming-cursor">|</span>}
+                </p>
+              </div>
+            );
+          })}
           <div ref={transcriptEndRef} />
         </div>
         

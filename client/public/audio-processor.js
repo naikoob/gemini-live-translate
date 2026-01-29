@@ -5,6 +5,9 @@ class PCMProcessor extends AudioWorkletProcessor {
     this.silenceDuration = 500; // ms
     this.lastActiveTime = Date.now();
     this.isCurrentlySpeaking = false;
+    this.bufferSize = 320; // ~20ms at 16kHz
+    this.buffer = new Float32Array(this.bufferSize);
+    this.bufferIndex = 0;
   }
 
   process(inputs, outputs, parameters) {
@@ -32,7 +35,15 @@ class PCMProcessor extends AudioWorkletProcessor {
         }
       }
 
-      this.port.postMessage({ type: 'audio_data', data: float32Data });
+      // Buffer and send
+      for (let i = 0; i < float32Data.length; i++) {
+        this.buffer[this.bufferIndex++] = float32Data[i];
+        if (this.bufferIndex >= this.bufferSize) {
+          this.port.postMessage({ type: 'audio_data', data: this.buffer });
+          this.buffer = new Float32Array(this.bufferSize);
+          this.bufferIndex = 0;
+        }
+      }
     }
     return true;
   }

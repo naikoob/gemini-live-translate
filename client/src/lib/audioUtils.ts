@@ -2,20 +2,25 @@ export const arrayBufferToBase64 = (buffer: ArrayBuffer) => {
     const bytes = new Uint8Array(buffer);
     let binary = '';
     const len = bytes.byteLength;
-    for (let i = 0; i < len; i += 1024) {
-        binary += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 1024)));
+    for (let i = 0; i < len; i++) {
+        binary += String.fromCharCode(bytes[i]);
     }
     return window.btoa(binary);
 };
 
 export const base64ToArrayBuffer = (base64: string) => {
-    const binaryString = window.atob(base64);
-    const len = binaryString.length;
-    const bytes = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-        bytes[i] = binaryString.charCodeAt(i);
+    try {
+        const binaryString = window.atob(base64);
+        const len = binaryString.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+            bytes[i] = binaryString.charCodeAt(i);
+        }
+        return bytes.buffer;
+    } catch (e) {
+        console.error("Failed to decode base64 string", e);
+        return new ArrayBuffer(0);
     }
-    return bytes.buffer;
 };
 
 // Convert Float32Array (browser default) to Int16Array (Gemini requirement)

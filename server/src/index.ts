@@ -13,24 +13,47 @@ const port = process.env.PORT || 3000;
 // Configuration
 const PROJECT_ID = process.env.GCLOUD_PROJECT;
 const LOCATION = process.env.GCLOUD_LOCATION || 'us-central1';
+const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'http://localhost:5173';
 const MODEL = "gemini-live-2.5-flash-native-audio";
 
-app.use(cors());
+if (!PROJECT_ID) {
+    console.error("CRITICAL: GCLOUD_PROJECT is not set in environment");
+    process.exit(1);
+}
+
+app.use(cors({
+    origin: ALLOWED_ORIGIN
+}));
 
 // Serve static files from the React app
 const clientDistPath = path.join(__dirname, '../../client/dist');
 app.use(express.static(clientDistPath));
-
-if (!PROJECT_ID) {
-    console.error("GCLOUD_PROJECT is not set in environment");
-}
 
 const server = app.listen(port, () => {
     console.log(`Server running on port ${port}`);
 });
 
 const wss = new WebSocketServer({ 
-    server
+    server,
+    verifyClient: (info, callback) => {
+        const origin = info.req.headers.origin;
+        if (!origin) {
+            callback(true);
+            return;
+        }
+
+        // Normalize origins: remove trailing slashes and replace wss:// with https://
+        const normalize = (url: string) => url.replace(/\/$/, '');
+        const normalizedOrigin = normalize(origin);
+        const normalizedAllowed = normalize(ALLOWED_ORIGIN);
+
+        if (normalizedOrigin === normalizedAllowed) {
+            callback(true);
+        } else {
+            console.warn(`Connection rejected. Normalized Origin: ${normalizedOrigin}, Allowed: ${normalizedAllowed}`);
+            callback(false, 403, 'Forbidden');
+        }
+    }
 });
 
 wss.on('connection', async (ws, req) => {
@@ -116,20 +139,23 @@ wss.on('connection', async (ws, req) => {
         ws.on('message', (message: Buffer) => {
             try {
                 const data = JSON.parse(message.toString());
-                if (data.realtimeInput) {
-                    geminiWs.send(JSON.stringify({
-                        realtime_input: {
-                            media_chunks: [
-                                {
-                                    mime_type: "audio/pcm",
-                                    data: data.realtimeInput.mediaChunks[0].data
-                                }
-                            ]
-                        }
-                    }));
+                if (data.realtimeInput && Array.isArray(data.realtimeInput.mediaChunks) && data.realtimeInput.mediaChunks.length > 0) {
+                    const chunk = data.realtimeInput.mediaChunks[0];
+                    if (chunk.data && typeof chunk.data === 'string') {
+                        geminiWs.send(JSON.stringify({
+                            realtime_input: {
+                                media_chunks: [
+                                    {
+                                        mime_type: "audio/pcm",
+                                        data: chunk.data
+                                    }
+                                ]
+                            }
+                        }));
+                    }
                 }
             } catch (e) {
-                console.error("Error parsing client message", e);
+                console.error("Error parsing or validating client message", e);
             }
         });
 
