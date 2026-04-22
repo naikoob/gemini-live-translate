@@ -35,8 +35,8 @@ The application follows a client-server architecture:
 2. Install dependencies: `npm install`.
 3. Create a `.env` file:
    ```env
-   GCLOUD_PROJECT=your-project-id
-   GCLOUD_LOCATION=us-central1
+   PROJECT_ID=your-project-id
+   LOCATION=us-central1
    ALLOWED_ORIGIN=http://localhost:5173
    ```
 4. Start development server: `npm run dev` (Runs on `http://localhost:3000`).

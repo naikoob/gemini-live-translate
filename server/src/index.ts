@@ -11,13 +11,13 @@ const app = express();
 const port = process.env.PORT || 3000;
 
 // Configuration
-const PROJECT_ID = process.env.GCLOUD_PROJECT;
-const LOCATION = process.env.GCLOUD_LOCATION || 'us-central1';
+const PROJECT_ID = process.env.PROJECT_ID;
+const LOCATION = process.env.LOCATION || 'us-central1';
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'http://localhost:5173';
 const MODEL = "gemini-live-2.5-flash-native-audio";
 
 if (!PROJECT_ID) {
-    console.error("CRITICAL: GCLOUD_PROJECT is not set in environment");
+    console.error("CRITICAL: PROJECT_ID is not set in environment");
     process.exit(1);
 }
 

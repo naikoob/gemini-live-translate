@@ -52,7 +52,7 @@ gcloud run deploy $SERVICE_NAME \
   --platform managed \
   --region $REGION \
   --allow-unauthenticated \
-  --set-env-vars="GCLOUD_PROJECT=$PROJECT_ID,GCLOUD_LOCATION=$REGION"
+  --set-env-vars="PROJECT_ID=$PROJECT_ID,LOCATION=$REGION"
 
 echo "Deployment complete!"
 gcloud run services describe $SERVICE_NAME --platform managed --region $REGION --format 'value(status.url)'
