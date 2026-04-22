@@ -5,7 +5,8 @@ This is a real-time audio translation prototype using Google's **Gemini Multimod
 ## Prerequisites
 
 1.  **Node.js** (v18+)
-2.  **Google Gemini API Key** (with access to `gemini-2.0-flash-exp`).
+2.  **Google Cloud Project** with the **Vertex AI API** enabled.
+3.  **Google Cloud SDK (gcloud)** installed and authenticated.
 
 ## Setup
 
@@ -18,10 +19,18 @@ cd server
 npm install
 ```
 
-Create a `.env` file in the `server` directory (if not exists) and add your API Key:
+Authenticate with Google Cloud to use Application Default Credentials (ADC) locally:
+
+```bash
+gcloud auth application-default login
+```
+
+Create a `.env` file in the `server` directory and add your project details:
 
 ```env
-GEMINI_API_KEY=your_actual_api_key_here
+PROJECT_ID=your-project-id
+LOCATION=us-central1
+ALLOWED_ORIGIN=http://localhost:5173
 ```
 
 Start the server:
@@ -58,4 +67,4 @@ npm run dev
 ## Architecture
 
 *   **Frontend**: React + Vite + Web Audio API (AudioWorklet). Captures 16kHz PCM audio and plays back 24kHz PCM audio.
-*   **Backend**: Node.js + Express + `ws`. Acts as a secure proxy to the Gemini Live API, protecting your API key.
+*   **Backend**: Node.js + Express + `ws`. Acts as a secure proxy to the Vertex AI Multimodal Live API, handling authentication via Google Cloud ADC.
